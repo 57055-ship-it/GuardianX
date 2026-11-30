@@ -40,6 +40,10 @@ const UserSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
       index: true
+    },
+    fcmTokens: {
+      type: [String],
+      default: []
     }
   },
   { timestamps: true }

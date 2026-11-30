@@ -39,7 +39,11 @@ exports.updatePlan = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Family tenant not found.' });
     }
 
+    const Plan = require('../models/Plan');
+    const newPlan = await Plan.findOne({ slug: plan.toLowerCase() });
+
     tenant.plan = plan;
+    if (newPlan) tenant.planId = newPlan._id;
     tenant.childrenLimit = ENTITLEMENTS[plan].maxChildren;
     tenant.subscriptionStatus = 'active';
     await tenant.save();

@@ -2,12 +2,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../core/services/location_service.dart';
+import '../core/services/socket_service.dart';
 import '../models/location_model.dart';
 import '../repositories/location_repository.dart';
 
 class LocationProvider with ChangeNotifier {
   final LocationRepository _locationRepository;
   final LocationService _locationService = LocationService();
+  final SocketService? _socketService;
+
+  StreamSubscription? _socketLocationSub;
+  StreamSubscription? _socketRequestSub;
 
   LocationModel? _latestLocation;
   List<LocationModel> _history = [];
@@ -23,7 +28,9 @@ class LocationProvider with ChangeNotifier {
   DateTime? _lastTransmittedTime;
   LocationResult? _lastTransmittedPosition;
 
-  LocationProvider(this._locationRepository);
+  LocationProvider(this._locationRepository, [this._socketService]) {
+    _initSocketSubscriptions();
+  }
 
   LocationModel? get latestLocation => _latestLocation;
   List<LocationModel> get history => _history;
@@ -34,6 +41,79 @@ class LocationProvider with ChangeNotifier {
   bool get isTrackingActive => _isTrackingActive;
   LocationResult? get currentChildPosition => _currentChildPosition;
   int get pendingOfflinePoints => _pendingOfflinePoints;
+
+  void _initSocketSubscriptions() {
+    if (_socketService == null) return;
+
+    // Parent receives real-time updates of child location
+    _socketLocationSub = _socketService!.onLocationUpdated.listen((data) {
+      try {
+        final loc = LocationModel.fromJson(data);
+        _latestLocation = loc;
+        final exists = _history.any((h) => h.id.isNotEmpty && h.id == loc.id);
+        if (!exists) {
+          _history.insert(0, loc);
+        }
+        notifyListeners();
+      } catch (e) {
+        debugPrint('[LocationProvider] Error handling socket location:updated: $e');
+      }
+    });
+
+    // Child device receives immediate location request from parent
+    _socketRequestSub = _socketService!.onLocationRequest.listen((data) async {
+      debugPrint('[LocationProvider] Child received location:request from parent');
+      try {
+        final loc = await _locationService.getCurrentLocation();
+        if (loc.hasRealSignal) {
+          _currentChildPosition = loc;
+          notifyListeners();
+          await _transmitLocation(loc, childId: data['childId']?.toString());
+        }
+      } catch (e) {
+        debugPrint('[LocationProvider] Error handling socket location:request: $e');
+      }
+    });
+  }
+
+  /// Transmit location via Socket.IO real-time event and persist to REST backend
+  Future<void> _transmitLocation(LocationResult pos, {String? childId}) async {
+    final payload = {
+      if (childId != null) 'childId': childId,
+      'latitude': pos.latitude,
+      'longitude': pos.longitude,
+      'accuracy': pos.accuracy,
+      'speed': pos.speed,
+      'altitude': pos.altitude,
+      'heading': pos.heading,
+      'timestamp': DateTime.now().toIso8601String(),
+    };
+
+    // Emit through Socket.IO for instant real-time broadcast to parents
+    if (_socketService != null && _socketService!.isConnected) {
+      _socketService!.emitLocationUpdate(payload);
+    }
+
+    // Also persist via REST repository for complete redundancy & offline queueing
+    await _locationRepository.recordLocation(
+      latitude: pos.latitude,
+      longitude: pos.longitude,
+      accuracy: pos.accuracy,
+      speed: pos.speed,
+      altitude: pos.altitude,
+      heading: pos.heading,
+      childId: childId,
+    );
+  }
+
+  /// Parent: Request immediate real-time location update from child device
+  Future<bool> requestRealtimeLocation(String childId) async {
+    if (_socketService != null && _socketService!.isConnected) {
+      return await _socketService!.requestLocation(childId: childId);
+    }
+    await fetchLatestLocation(childId);
+    return true;
+  }
 
   /// Parent: Fetch latest location of a child from server
   Future<void> fetchLatestLocation(String childId) async {
@@ -84,15 +164,7 @@ class LocationProvider with ChangeNotifier {
       final initialRes = await _locationService.getCurrentLocation();
       if (initialRes.hasRealSignal) {
         _currentChildPosition = initialRes;
-        await _locationRepository.recordLocation(
-          latitude: initialRes.latitude,
-          longitude: initialRes.longitude,
-          accuracy: initialRes.accuracy,
-          speed: initialRes.speed,
-          altitude: initialRes.altitude,
-          heading: initialRes.heading,
-          childId: childId,
-        );
+        await _transmitLocation(initialRes, childId: childId);
         _lastTransmittedTime = DateTime.now();
         _lastTransmittedPosition = initialRes;
       }
@@ -125,15 +197,7 @@ class LocationProvider with ChangeNotifier {
           }
 
           try {
-            await _locationRepository.recordLocation(
-              latitude: pos.latitude,
-              longitude: pos.longitude,
-              accuracy: pos.accuracy,
-              speed: pos.speed,
-              altitude: pos.altitude,
-              heading: pos.heading,
-              childId: childId,
-            );
+            await _transmitLocation(pos, childId: childId);
             _lastTransmittedTime = now;
             _lastTransmittedPosition = pos;
             if (_pendingOfflinePoints > 0) _pendingOfflinePoints = 0;
@@ -159,6 +223,8 @@ class LocationProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    _socketLocationSub?.cancel();
+    _socketRequestSub?.cancel();
     _positionSubscription?.cancel();
     super.dispose();
   }

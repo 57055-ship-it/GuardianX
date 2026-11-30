@@ -139,4 +139,35 @@ class NotificationService {
       notificationDetails,
     );
   }
+
+  /// Trigger general safety alert notification
+  Future<void> showAlertNotification({
+    required String title,
+    required String message,
+    String severity = 'info',
+  }) async {
+    await initialize();
+    final isCritical = severity == 'critical' || severity == 'high';
+    final androidDetails = AndroidNotificationDetails(
+      'alert_channel',
+      'Child Safety Alerts',
+      channelDescription: 'Real-time safety and usage alerts',
+      importance: isCritical ? Importance.max : Importance.high,
+      priority: isCritical ? Priority.high : Priority.defaultPriority,
+      color: isCritical ? const Color(0xFFD32F2F) : const Color(0xFF1976D2),
+    );
+    const iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    );
+
+    final notificationDetails = NotificationDetails(android: androidDetails, iOS: iosDetails);
+    await _notificationsPlugin.show(
+      DateTime.now().millisecondsSinceEpoch % 100000,
+      title,
+      message,
+      notificationDetails,
+    );
+  }
 }

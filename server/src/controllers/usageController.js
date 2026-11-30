@@ -4,6 +4,7 @@ const ScreenTime = require('../models/ScreenTime');
 const Alert = require('../models/Alert');
 const ChildProfile = require('../models/ChildProfile');
 const { resolveAppName } = require('../utils/appNameResolver');
+const { emitToParents, emitToChild } = require('../services/socketService');
 
 // POST /api/usage/record (Record app usage batch or single entry)
 exports.recordAppUsage = async (req, res) => {
@@ -197,7 +198,7 @@ exports.recordAppUsage = async (req, res) => {
       });
 
       if (!existingAlert) {
-        await Alert.create({
+        const thresholdAlert = await Alert.create({
           tenantId: req.tenantId,
           childId: targetChildId,
           type: 'screen_time_threshold',
@@ -205,6 +206,7 @@ exports.recordAppUsage = async (req, res) => {
           message: `Child has exceeded 3 hours of screen time today (${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m).`,
           severity: 'medium'
         });
+        emitToParents(req.tenantId, 'alert:new', thresholdAlert);
       }
     }
 
@@ -386,7 +388,7 @@ exports.toggleBlockApp = async (req, res) => {
       );
 
       // Create an Alert for the family
-      await Alert.create({
+      const blockedAlert = await Alert.create({
         tenantId: req.tenantId,
         childId: childProfile._id,
         type: 'app_blocked',
@@ -394,6 +396,7 @@ exports.toggleBlockApp = async (req, res) => {
         message: `${friendlyName} has been blocked for ${childProfile.name}.`,
         severity: 'info'
       });
+      emitToParents(req.tenantId, 'alert:new', blockedAlert);
     } else {
       childProfile.blockedApps = childProfile.blockedApps.filter(
         (b) => b.packageName !== trimmedPkg
@@ -405,6 +408,21 @@ exports.toggleBlockApp = async (req, res) => {
     }
 
     await childProfile.save();
+
+    // Real-time Socket.IO sync to child device and parent devices
+    const blockedPayload = {
+      childId: childProfile._id.toString(),
+      packageName: trimmedPkg,
+      appName: friendlyName,
+      isBlocked: shouldBlock,
+      blockedApps: childProfile.blockedApps,
+      updatedAt: new Date()
+    };
+    emitToChild(childProfile._id.toString(), 'usage:blocked-apps-updated', blockedPayload);
+    if (childProfile.userId && childProfile.userId.toString() !== childProfile._id.toString()) {
+      emitToChild(childProfile.userId.toString(), 'usage:blocked-apps-updated', blockedPayload);
+    }
+    emitToParents(req.tenantId, 'usage:blocked-apps-updated', blockedPayload);
 
     return res.status(200).json({
       success: true,

@@ -1,4 +1,4 @@
-package com.guardianx.app
+package com.mirza.guardianx
 
 import android.content.BroadcastReceiver
 import android.content.Context

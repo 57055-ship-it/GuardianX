@@ -37,4 +37,20 @@ class ChildProfileModel {
   }
 
   bool get isPaired => profileStatus == 'paired';
+
+  ChildProfileModel copyWith({
+    String? profileStatus,
+    DeviceModel? device,
+  }) {
+    return ChildProfileModel(
+      id: id,
+      tenantId: tenantId,
+      parentId: parentId,
+      userId: userId,
+      name: name,
+      dateOfBirth: dateOfBirth,
+      profileStatus: profileStatus ?? this.profileStatus,
+      device: device ?? this.device,
+    );
+  }
 }

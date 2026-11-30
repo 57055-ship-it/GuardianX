@@ -17,11 +17,20 @@ beforeAll(async () => {
   }
   await User.deleteMany({ email: /@guardianx\.com$/ });
   await Tenant.deleteMany({ name: /Family/ });
+  await ChildProfile.deleteMany({ name: /Child/ });
+  const PairingCode = require('../src/models/PairingCode');
+  await PairingCode.deleteMany({});
+  await Alert.deleteMany({});
+  await LocationRecord.deleteMany({});
 });
 
 afterAll(async () => {
   try {
     await User.deleteMany({ email: /@guardianx\.com$/ });
+    await Tenant.deleteMany({ name: /Family/ });
+    await ChildProfile.deleteMany({ name: /Child/ });
+    const PairingCode = require('../src/models/PairingCode');
+    await PairingCode.deleteMany({});
   } catch (_) {}
   await mongoose.connection.close();
 });

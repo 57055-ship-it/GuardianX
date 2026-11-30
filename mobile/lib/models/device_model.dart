@@ -34,4 +34,22 @@ class DeviceModel {
       lastSeen: json['lastSeen'] != null ? DateTime.tryParse(json['lastSeen']) : null,
     );
   }
+
+  DeviceModel copyWith({
+    int? batteryLevel,
+    bool? isOnline,
+    DateTime? lastSeen,
+  }) {
+    return DeviceModel(
+      id: id,
+      tenantId: tenantId,
+      childId: childId,
+      deviceName: deviceName,
+      platform: platform,
+      deviceIdentifier: deviceIdentifier,
+      batteryLevel: batteryLevel ?? this.batteryLevel,
+      isOnline: isOnline ?? this.isOnline,
+      lastSeen: lastSeen ?? this.lastSeen,
+    );
+  }
 }

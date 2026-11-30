@@ -14,6 +14,17 @@ class ApiConstants {
     return defaultHost;
   }
 
+  /// Socket.IO server base URL derived from baseUrl
+  static String get socketUrl {
+    final base = baseUrl;
+    if (base.endsWith('/api')) {
+      return base.substring(0, base.length - 4);
+    } else if (base.endsWith('/api/')) {
+      return base.substring(0, base.length - 5);
+    }
+    return base;
+  }
+
   // Auth
   static const String login = '/auth/login';
   static const String register = '/auth/register';
@@ -31,6 +42,7 @@ class ApiConstants {
 
   // Device & Location & Geofence
   static const String heartbeat = '/devices/heartbeat';
+  static const String fcmToken = '/devices/fcm-token';
   static const String location = '/location';
   static const String geofences = '/geofences';
 

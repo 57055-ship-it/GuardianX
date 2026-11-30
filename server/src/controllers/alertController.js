@@ -1,4 +1,5 @@
 const Alert = require('../models/Alert');
+const { emitToParents } = require('../services/socketService');
 
 exports.getAlerts = async (req, res) => {
   try {
@@ -51,6 +52,9 @@ exports.createAlert = async (req, res) => {
       severity: severity || 'info'
     });
 
+    // Real-time broadcast to parents
+    emitToParents(req.tenantId, 'alert:new', alert);
+
     return res.status(201).json({
       success: true,
       message: 'Alert created.',
@@ -78,6 +82,9 @@ exports.markAsRead = async (req, res) => {
     if (!alert) {
       return res.status(404).json({ success: false, message: 'Alert not found.' });
     }
+
+    // Real-time broadcast to parents
+    emitToParents(req.tenantId, 'alert:updated', alert);
 
     return res.status(200).json({
       success: true,

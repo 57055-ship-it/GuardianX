@@ -1,4 +1,4 @@
-package com.guardianx.app
+package com.mirza.guardianx
 
 import android.content.Context
 import android.content.Intent
@@ -17,6 +17,7 @@ object BlockerManager {
 
     // System packages and critical apps that must never be blocked
     private val SYSTEM_WHITELIST = setOf(
+        "com.mirza.guardianx",
         "com.guardianx.app",
         "com.example.guardianx",
         "com.android.systemui",

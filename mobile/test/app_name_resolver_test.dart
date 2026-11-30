@@ -36,6 +36,7 @@ void main() {
 
     test('Resolves custom and university project packages', () {
       expect(AppNameResolver.resolve('com.opxmirza.car_maintenance_log'), 'Car Maintenance Log');
+      expect(AppNameResolver.resolve('com.mirza.guardianx'), 'GuardianX');
       expect(AppNameResolver.resolve('com.guardianx.app'), 'GuardianX');
     });
 

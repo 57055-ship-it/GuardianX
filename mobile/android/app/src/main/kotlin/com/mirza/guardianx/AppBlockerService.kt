@@ -1,4 +1,4 @@
-package com.guardianx.app
+package com.mirza.guardianx
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -96,7 +96,7 @@ class AppBlockerService : Service() {
                 Log.w(TAG, "Blocked app detected in foreground: $topPackage")
                 BlockerManager.blockCurrentApp(applicationContext, topPackage)
             }
-        } else if (topPackage != null && topPackage != "com.guardianx.app") {
+        } else if (topPackage != null && topPackage != applicationContext.packageName) {
             lastBlockedPkg = null
         }
     }

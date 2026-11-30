@@ -5,6 +5,9 @@ const Alert = require('../models/Alert');
 const ChildProfile = require('../models/ChildProfile');
 const { getDistanceInMeters } = require('../utils/geoUtils');
 const { getLocationPlanPolicy } = require('../services/entitlementService');
+const { processLocationUpdate } = require('../services/locationProcessingService');
+const { emitToParents, isParentConnected } = require('../services/socketService');
+const fcmService = require('../services/fcmService');
 
 // STALE_THRESHOLD: 5 minutes in milliseconds
 const STALE_THRESHOLD_MS = 5 * 60 * 1000;
@@ -12,195 +15,85 @@ const STALE_THRESHOLD_MS = 5 * 60 * 1000;
 // POST /api/location (Record real GPS location update)
 exports.recordLocation = async (req, res) => {
   try {
-    const { childId, latitude, longitude, accuracy, speed, altitude, heading, timestamp } = req.body;
+    const { childId, latitude, longitude, accuracy, speed, altitude, heading, batteryLevel, timestamp } = req.body;
 
-    // Security & Authorization Scoping
-    let targetChildId = childId;
-    if (req.user.role === 'child') {
-      targetChildId = req.user.childId || req.user.id;
-    }
-
-    if (!targetChildId) {
-      return res.status(400).json({
-        success: false,
-        message: 'childId is required.'
-      });
-    }
-
-    // Strict GPS Coordinates Validation
-    const latNum = Number(latitude);
-    const lngNum = Number(longitude);
-    const accNum = Number(accuracy ?? 0);
-
-    if (
-      latitude === undefined ||
-      longitude === undefined ||
-      isNaN(latNum) ||
-      isNaN(lngNum) ||
-      latNum < -90 ||
-      latNum > 90 ||
-      lngNum < -180 ||
-      lngNum > 180 ||
-      accNum < 0
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid GPS coordinates or accuracy value.'
-      });
-    }
-
-    // Verify targetChildId belongs to tenant
-    const childProfile = await ChildProfile.findOne({
-      _id: targetChildId,
-      tenantId: req.tenantId
+    const result = await processLocationUpdate({
+      tenantId: req.tenantId,
+      user: req.user,
+      childId,
+      latitude,
+      longitude,
+      accuracy,
+      speed,
+      altitude,
+      heading,
+      batteryLevel,
+      timestamp
     });
 
-    if (!childProfile) {
-      return res.status(404).json({
-        success: false,
-        message: 'Associated child profile not found.'
-      });
-    }
+    const locationPayload = {
+      id: result.record._id,
+      childId: result.childProfile._id,
+      latitude: result.record.latitude,
+      longitude: result.record.longitude,
+      accuracy: result.record.accuracy,
+      speed: result.record.speed,
+      altitude: result.record.altitude,
+      heading: result.record.heading,
+      timestamp: result.record.timestamp,
+      batteryLevel: batteryLevel,
+      isStationary: result.isStationary,
+      isQuotaReached: result.isQuotaReached
+    };
 
-    const recordTimestamp = timestamp ? new Date(timestamp) : new Date();
+    // Real-time broadcast to connected parents
+    emitToParents(req.tenantId, 'location:updated', locationPayload);
 
-    // 1. Resolve Plan Retention & Daily Quota Limits
-    const { retentionDays, maxDailyUpdates } = await getLocationPlanPolicy(req.tenantId);
-    const expiresAt = new Date(recordTimestamp.getTime() + retentionDays * 24 * 60 * 60 * 1000);
+    // Broadcast any geofence alerts
+    if (result.geofenceEvents && result.geofenceEvents.length > 0) {
+      for (const gfEvent of result.geofenceEvents) {
+        const isEntry = gfEvent.type === 'geofence:entered';
+        const eventName = isEntry ? 'geofence:entered' : 'geofence:exited';
+        const gfPayload = {
+          childId: result.childProfile._id,
+          childName: result.childProfile.name,
+          geofenceId: gfEvent.geofence._id,
+          name: gfEvent.geofence.name,
+          latitude: result.record.latitude,
+          longitude: result.record.longitude,
+          timestamp: new Date()
+        };
+        emitToParents(req.tenantId, eventName, gfPayload);
+        emitToParents(req.tenantId, 'geofence:alert', { ...gfPayload, alert: gfEvent.alert });
+        emitToParents(req.tenantId, 'alert:new', gfEvent.alert);
 
-    // 2. Fetch latest location record to evaluate stationary state and quota
-    const lastRecord = await LocationRecord.findOne({
-      tenantId: req.tenantId,
-      childId: childProfile._id
-    }).sort({ timestamp: -1 });
-
-    let record;
-    let isStationary = false;
-    let isQuotaReached = false;
-
-    if (lastRecord) {
-      const distanceMoved = getDistanceInMeters(
-        latNum,
-        lngNum,
-        lastRecord.latitude,
-        lastRecord.longitude
-      );
-      const timeSinceLastMs = recordTimestamp.getTime() - new Date(lastRecord.timestamp).getTime();
-
-      // Stationary optimization: If moved < 15 meters and last update was less than 5 minutes ago,
-      // update timestamp in place without inserting a redundant DB document (saves ~80% DB writes)
-      if (distanceMoved < 15 && timeSinceLastMs < 5 * 60 * 1000) {
-        lastRecord.timestamp = recordTimestamp;
-        lastRecord.accuracy = accNum;
-        lastRecord.speed = Number(speed ?? 0);
-        lastRecord.altitude = Number(altitude ?? 0);
-        lastRecord.heading = Number(heading ?? 0);
-        lastRecord.expiresAt = expiresAt;
-        record = await lastRecord.save();
-        isStationary = true;
-      }
-    }
-
-    // 3. Daily Quota Check (Prevents free tier DB storage explosion)
-    if (!record) {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-
-      const todayUpdatesCount = await LocationRecord.countDocuments({
-        tenantId: req.tenantId,
-        childId: childProfile._id,
-        timestamp: { $gte: startOfDay }
-      });
-
-      if (todayUpdatesCount >= maxDailyUpdates && lastRecord) {
-        // Quota reached: Update lastRecord coordinates & timestamp in-place.
-        // Safety preserved: Real-time map shows accurate live position, but stops bloating DB storage!
-        lastRecord.latitude = latNum;
-        lastRecord.longitude = lngNum;
-        lastRecord.accuracy = accNum;
-        lastRecord.speed = Number(speed ?? 0);
-        lastRecord.altitude = Number(altitude ?? 0);
-        lastRecord.heading = Number(heading ?? 0);
-        lastRecord.timestamp = recordTimestamp;
-        lastRecord.expiresAt = expiresAt;
-        record = await lastRecord.save();
-        isQuotaReached = true;
-      } else {
-        // Under quota: create new historical record with expiresAt TTL
-        record = await LocationRecord.create({
-          tenantId: req.tenantId,
-          childId: childProfile._id,
-          latitude: latNum,
-          longitude: lngNum,
-          accuracy: accNum,
-          speed: Number(speed ?? 0),
-          altitude: Number(altitude ?? 0),
-          heading: Number(heading ?? 0),
-          timestamp: recordTimestamp,
-          expiresAt
-        });
-      }
-    }
-
-    // Evaluate active geofences for this child
-    const geofences = await Geofence.find({
-      tenantId: req.tenantId,
-      isActive: true
-    });
-
-    for (const geofence of geofences) {
-      const distance = getDistanceInMeters(
-        latNum,
-        lngNum,
-        geofence.latitude,
-        geofence.longitude
-      );
-
-      const isInside = distance <= geofence.radius;
-
-      const lastAlert = await Alert.findOne({
-        tenantId: req.tenantId,
-        childId: childProfile._id,
-        type: { $in: ['geofence_entered', 'geofence_exited'] },
-        title: { $regex: geofence.name, $options: 'i' }
-      }).sort({ createdAt: -1 });
-
-      if (isInside && (!lastAlert || lastAlert.type === 'geofence_exited')) {
-        await Alert.create({
-          tenantId: req.tenantId,
-          childId: childProfile._id,
-          type: 'geofence_entered',
-          title: `Entered Safe Zone: ${geofence.name}`,
-          message: `${childProfile.name} entered safe zone "${geofence.name}".`,
-          severity: 'info'
-        });
-      } else if (!isInside && lastAlert && lastAlert.type === 'geofence_entered') {
-        await Alert.create({
-          tenantId: req.tenantId,
-          childId: childProfile._id,
-          type: 'geofence_exited',
-          title: `Exited Safe Zone: ${geofence.name}`,
-          message: `${childProfile.name} left safe zone "${geofence.name}".`,
-          severity: 'high'
-        });
+        if (!isParentConnected(req.tenantId)) {
+          await fcmService.sendGeofencePush(req.tenantId, result.childProfile.name, {
+            geofenceName: gfEvent.geofence.name,
+            eventType: isEntry ? 'geofence_entered' : 'geofence_exited'
+          });
+        }
       }
     }
 
     return res.status(201).json({
       success: true,
-      message: isQuotaReached
+      message: result.isQuotaReached
         ? 'Live location updated (daily history quota reached: saved in-place).'
-        : isStationary
+        : result.isStationary
         ? 'Location timestamp refreshed (stationary device).'
         : 'Real location recorded successfully.',
-      location: record,
-      isStationary,
-      isQuotaReached
+      location: result.record,
+      isStationary: result.isStationary,
+      isQuotaReached: result.isQuotaReached
     });
   } catch (error) {
-    return res.status(500).json({
+    const isValidationErr = error.message.includes('required') || error.message.includes('Invalid');
+    const isNotFound = error.message.includes('not found');
+    const statusCode = isNotFound ? 404 : isValidationErr ? 400 : 500;
+    return res.status(statusCode).json({
       success: false,
-      message: 'Failed to record location.',
+      message: error.message || 'Failed to record location.',
       error: error.message
     });
   }

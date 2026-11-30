@@ -97,6 +97,7 @@ const KNOWN_PACKAGES = {
 
   // Custom & Project
   'com.opxmirza.car_maintenance_log': 'Car Maintenance Log',
+  'com.mirza.guardianx': 'GuardianX',
   'com.guardianx.app': 'GuardianX'
 };
 

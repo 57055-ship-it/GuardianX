@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/device_service.dart';
 import '../../../core/services/location_service.dart';
+import '../../../core/services/socket_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/services/usage_stats_service.dart';
 import '../../../core/utils/app_name_resolver.dart';
@@ -78,8 +79,16 @@ class _ChildDashboardScreenState extends State<ChildDashboardScreen> with Widget
       }
       if (!mounted) return;
       final authProv = Provider.of<AuthProvider>(context, listen: false);
+      final socketService = Provider.of<SocketService>(context, listen: false);
       final targetChildId = storageService.childId ?? authProv.currentUser?.id;
       if (targetChildId != null) {
+        if (socketService.isConnected) {
+          socketService.emitHeartbeat({
+            'childId': targetChildId,
+            'batteryLevel': status.batteryLevel,
+            'isCharging': status.isCharging,
+          });
+        }
         await deviceService.sendHeartbeat(childId: targetChildId);
       }
     } catch (e) {

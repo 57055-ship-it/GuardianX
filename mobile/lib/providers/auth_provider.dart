@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/services/storage_service.dart';
 import '../core/services/biometric_service.dart';
+import '../core/services/socket_service.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 
@@ -10,12 +11,18 @@ class AuthProvider with ChangeNotifier {
   final AuthRepository _authRepository;
   final StorageService _storageService;
   final BiometricService _biometricService;
+  final SocketService? _socketService;
 
   AuthStatus _status = AuthStatus.uninitialized;
   UserModel? _currentUser;
   String? _errorMessage;
 
-  AuthProvider(this._authRepository, this._storageService, this._biometricService) {
+  AuthProvider(
+    this._authRepository,
+    this._storageService,
+    this._biometricService, [
+    this._socketService,
+  ]) {
     checkSession();
   }
 
@@ -35,6 +42,9 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
 
     if (_storageService.isAuthenticated) {
+      if (_storageService.token != null && _storageService.token!.isNotEmpty) {
+        _socketService?.connect(_storageService.token!);
+      }
       // Pre-populate user from cached preferences so app launches into dashboard immediately
       if (_storageService.role != null) {
         _currentUser = UserModel(
@@ -94,6 +104,10 @@ class AuthProvider with ChangeNotifier {
         await _biometricService.saveParentCredentials(email, password);
       }
 
+      if (tokens['accessToken'] != null) {
+        _socketService?.connect(tokens['accessToken']);
+      }
+
       _status = AuthStatus.authenticated;
       notifyListeners();
       return true;
@@ -137,6 +151,9 @@ class AuthProvider with ChangeNotifier {
         return await login(savedEmail, savedPassword);
       } else if (_storageService.isAuthenticated && _storageService.role == 'parent') {
         _currentUser = await _authRepository.getProfile();
+        if (_storageService.token != null && _storageService.token!.isNotEmpty) {
+          _socketService?.connect(_storageService.token!);
+        }
         _status = AuthStatus.authenticated;
         notifyListeners();
         return true;
@@ -190,6 +207,10 @@ class AuthProvider with ChangeNotifier {
         await _biometricService.saveParentCredentials(email, password);
       }
 
+      if (tokens['accessToken'] != null) {
+        _socketService?.connect(tokens['accessToken']);
+      }
+
       _status = AuthStatus.authenticated;
       notifyListeners();
       return true;
@@ -226,11 +247,14 @@ class AuthProvider with ChangeNotifier {
       email: 'child@guardianx.local',
     );
 
+    _socketService?.connect(accessToken);
+
     _status = AuthStatus.authenticated;
     notifyListeners();
   }
 
   Future<void> logout() async {
+    _socketService?.disconnect();
     await _storageService.clearAuthData();
     _currentUser = null;
     _status = AuthStatus.unauthenticated;

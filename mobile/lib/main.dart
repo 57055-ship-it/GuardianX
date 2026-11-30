@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/biometric_service.dart';
 import 'core/services/api_client.dart';
+import 'core/services/socket_service.dart';
 import 'core/theme/app_theme.dart';
 
 // Repositories
@@ -41,6 +42,12 @@ void main() async {
   final storageService = await StorageService.init();
   final biometricService = BiometricService(storageService);
   final apiClient = ApiClient(storageService);
+  final socketService = SocketService();
+
+  // If already authenticated from persistent storage, connect socket immediately
+  if (storageService.isAuthenticated && storageService.token != null) {
+    socketService.connect(storageService.token!);
+  }
 
   // Instantiating Repositories
   final authRepository = AuthRepository(apiClient);
@@ -60,15 +67,16 @@ void main() async {
         Provider<ApiClient>.value(value: apiClient),
         Provider<StorageService>.value(value: storageService),
         Provider<BiometricService>.value(value: biometricService),
+        Provider<SocketService>.value(value: socketService),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(create: (_) => AuthProvider(authRepository, storageService, biometricService)),
-        ChangeNotifierProvider(create: (_) => ChildProvider(childRepository)),
+        ChangeNotifierProvider(create: (_) => AuthProvider(authRepository, storageService, biometricService, socketService)),
+        ChangeNotifierProvider(create: (_) => ChildProvider(childRepository, socketService)),
         ChangeNotifierProvider(create: (_) => PairingProvider(pairingRepository)),
-        ChangeNotifierProvider(create: (_) => LocationProvider(locationRepository)),
-        ChangeNotifierProvider(create: (_) => GeofenceProvider(geofenceRepository)),
-        ChangeNotifierProvider(create: (_) => UsageProvider(usageRepository, storageService)),
-        ChangeNotifierProvider(create: (_) => AlertProvider(alertRepository)),
-        ChangeNotifierProvider(create: (_) => SOSProvider(sosRepository)),
+        ChangeNotifierProvider(create: (_) => LocationProvider(locationRepository, socketService)),
+        ChangeNotifierProvider(create: (_) => GeofenceProvider(geofenceRepository, socketService)),
+        ChangeNotifierProvider(create: (_) => UsageProvider(usageRepository, storageService, socketService)),
+        ChangeNotifierProvider(create: (_) => AlertProvider(alertRepository, socketService)),
+        ChangeNotifierProvider(create: (_) => SOSProvider(sosRepository, socketService)),
         ChangeNotifierProvider(create: (_) => RoutineProvider(routineRepository)),
         ChangeNotifierProvider(create: (_) => ReportProvider(reportRepository)),
       ],

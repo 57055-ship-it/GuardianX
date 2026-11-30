@@ -30,6 +30,7 @@ class _ParentLocationScreenState extends State<ParentLocationScreen> {
     final locProv = Provider.of<LocationProvider>(context, listen: false);
     locProv.fetchLatestLocation(widget.childId);
     locProv.fetchLocationHistory(widget.childId);
+    locProv.requestRealtimeLocation(widget.childId);
   }
 
   @override

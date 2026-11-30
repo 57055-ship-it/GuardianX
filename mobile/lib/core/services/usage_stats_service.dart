@@ -95,6 +95,7 @@ class UsageStatsService {
 
       // System background and launcher packages to exclude from screen time
       final ignoredPackages = {
+        'com.mirza.guardianx',
         'com.guardianx.app',
         'android',
         'com.android.systemui',

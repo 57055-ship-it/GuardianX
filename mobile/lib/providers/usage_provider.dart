@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/services/app_blocker_service.dart';
+import '../core/services/socket_service.dart';
 import '../core/services/storage_service.dart';
 import '../core/services/usage_stats_service.dart';
 import '../models/app_usage_model.dart';
@@ -8,8 +10,12 @@ import '../repositories/usage_repository.dart';
 class UsageProvider with ChangeNotifier {
   final UsageRepository _usageRepository;
   final StorageService? _storageService;
+  final SocketService? _socketService;
   final UsageStatsService _usageStatsService = UsageStatsService();
   final AppBlockerNativeService _appBlockerService = AppBlockerNativeService();
+
+  StreamSubscription? _blockedAppsSub;
+  String? _activeChildId;
 
   List<AppUsageModel> _appUsages = [];
   int _totalScreenTimeMinutes = 0;
@@ -25,7 +31,52 @@ class UsageProvider with ChangeNotifier {
   List<String> _blockedPackages = [];
   List<Map<String, dynamic>> _blockedAppsList = [];
 
-  UsageProvider(this._usageRepository, [this._storageService]);
+  UsageProvider(this._usageRepository, [this._storageService, this._socketService]) {
+    _initSocketSubscriptions();
+  }
+
+  void _initSocketSubscriptions() {
+    if (_socketService == null) return;
+
+    _blockedAppsSub = _socketService!.onBlockedAppsUpdated.listen((data) async {
+      try {
+        final eventChildId = data['childId']?.toString();
+        final localChildId = _activeChildId ?? _storageService?.childId;
+        if (localChildId != null &&
+            localChildId.isNotEmpty &&
+            eventChildId != null &&
+            eventChildId.isNotEmpty &&
+            eventChildId != localChildId) {
+          return;
+        }
+
+        final rawBlockedApps = data['blockedApps'];
+        if (rawBlockedApps is List) {
+          _blockedAppsList = rawBlockedApps
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList();
+
+          final packageSet = <String>{};
+          for (final b in _blockedAppsList) {
+            final pkg = b['packageName']?.toString();
+            if (pkg != null && pkg.isNotEmpty) packageSet.add(pkg);
+          }
+          _blockedPackages = packageSet.toList();
+
+          _appUsages = _appUsages.map((u) {
+            final isBlocked = _blockedPackages.contains(u.packageName);
+            return u.isBlocked == isBlocked ? u : u.copyWith(isBlocked: isBlocked);
+          }).toList();
+
+          notifyListeners();
+          await syncBlockedToNative();
+        }
+      } catch (e) {
+        debugPrint('[UsageProvider] Error handling socket usage:blocked-apps-updated: $e');
+      }
+    });
+  }
 
   List<AppUsageModel> get appUsages => _appUsages;
   List<String> get blockedPackages => _blockedPackages;
@@ -77,6 +128,7 @@ class UsageProvider with ChangeNotifier {
 
   /// Fetch usage logs, screen time, and blocked apps from backend for a child
   Future<void> fetchChildUsage(String childId) async {
+    _activeChildId = childId;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -118,6 +170,7 @@ class UsageProvider with ChangeNotifier {
 
   /// Explicitly refresh blocked apps list from server and update native blocker
   Future<void> fetchBlockedApps(String childId) async {
+    _activeChildId = childId;
     try {
       final remoteBlocked = await _usageRepository.getBlockedApps(childId);
       _blockedAppsList = remoteBlocked;
@@ -190,6 +243,9 @@ class UsageProvider with ChangeNotifier {
     final effectiveChildId = (childId != null && childId.trim().isNotEmpty)
         ? childId.trim()
         : (_storageService?.childId ?? '');
+    if (effectiveChildId.isNotEmpty) {
+      _activeChildId = effectiveChildId;
+    }
 
     if (!UsageStatsService.isPlatformSupported) return;
 
@@ -298,5 +354,11 @@ class UsageProvider with ChangeNotifier {
         _lastLoggedErrorMessage = msg;
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _blockedAppsSub?.cancel();
+    super.dispose();
   }
 }

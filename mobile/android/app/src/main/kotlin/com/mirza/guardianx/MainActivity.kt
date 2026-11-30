@@ -1,4 +1,4 @@
-package com.guardianx.app
+package com.mirza.guardianx
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine

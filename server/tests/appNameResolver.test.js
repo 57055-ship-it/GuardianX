@@ -29,6 +29,7 @@ describe('AppNameResolver Backend Utility', () => {
 
   test('Resolves custom and university project packages', () => {
     expect(resolveAppName('com.opxmirza.car_maintenance_log')).toBe('Car Maintenance Log');
+    expect(resolveAppName('com.mirza.guardianx')).toBe('GuardianX');
     expect(resolveAppName('com.guardianx.app')).toBe('GuardianX');
   });
 

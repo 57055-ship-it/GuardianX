@@ -1,6 +1,8 @@
 const Device = require('../models/Device');
 const ChildProfile = require('../models/ChildProfile');
 const Alert = require('../models/Alert');
+const { emitToParents } = require('../services/socketService');
+const fcmService = require('../services/fcmService');
 
 exports.updateHeartbeat = async (req, res) => {
   try {
@@ -56,24 +58,33 @@ exports.updateHeartbeat = async (req, res) => {
       await childProfile.save();
     }
 
+    // Emit live device status to parents
+    emitToParents(actualTenantId, 'device:status', {
+      childId: actualChildId,
+      isOnline: device.isOnline,
+      batteryLevel: device.batteryLevel,
+      lastSeen: device.lastSeen
+    });
+
     // Check low battery trigger
     if (batteryLevel !== undefined && batteryLevel <= 15) {
       const existingAlert = await Alert.findOne({
         tenantId: req.tenantId,
-        childId: targetChildId,
+        childId: actualChildId,
         type: 'low_battery',
         createdAt: { $gt: new Date(Date.now() - 3600000) } // past 1 hour
       });
 
       if (!existingAlert) {
-        await Alert.create({
+        const lowBatAlert = await Alert.create({
           tenantId: req.tenantId,
-          childId: targetChildId,
+          childId: actualChildId,
           type: 'low_battery',
           title: 'Low Battery Alert',
           message: `Child's device battery is critically low (${batteryLevel}%).`,
           severity: 'medium'
         });
+        emitToParents(req.tenantId, 'alert:new', lowBatAlert);
       }
     }
 
@@ -112,6 +123,30 @@ exports.getDeviceStatus = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to fetch device status.',
+      error: error.message
+    });
+  }
+};
+
+exports.registerFCMToken = async (req, res) => {
+  try {
+    const { fcmToken, childId } = req.body;
+    if (!fcmToken) {
+      return res.status(400).json({ success: false, message: 'fcmToken is required.' });
+    }
+
+    if (req.user.role === 'parent') {
+      await fcmService.registerParentToken(req.user.id, fcmToken);
+      return res.status(200).json({ success: true, message: 'Parent FCM token registered.' });
+    } else {
+      const targetChildId = childId || req.user.childId || req.user.id;
+      await fcmService.registerDeviceToken(targetChildId, fcmToken);
+      return res.status(200).json({ success: true, message: 'Child device FCM token registered.' });
+    }
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to register FCM token.',
       error: error.message
     });
   }

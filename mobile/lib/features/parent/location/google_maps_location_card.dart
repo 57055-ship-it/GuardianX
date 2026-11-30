@@ -294,7 +294,7 @@ class _GoogleMapsLocationCardState extends State<GoogleMapsLocationCard> {
                           children: [
                             TileLayer(
                               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName: 'com.guardianx.app',
+                              userAgentPackageName: 'com.mirza.guardianx',
                             ),
                             MarkerLayer(
                               markers: [

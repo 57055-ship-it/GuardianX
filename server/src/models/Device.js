@@ -40,6 +40,14 @@ const DeviceSchema = new mongoose.Schema(
     lastSeen: {
       type: Date,
       default: Date.now
+    },
+    fcmToken: {
+      type: String,
+      default: null
+    },
+    socketId: {
+      type: String,
+      default: null
     }
   },
   { timestamps: true }
