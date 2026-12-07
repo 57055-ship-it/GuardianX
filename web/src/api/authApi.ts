@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { AuthResponse, User, Tenant } from '../types';
+import { AuthResponse, SignOutApprovalResponse, User, Tenant } from '../types';
 
 export const authApi = {
   login: async (email: string, password: string): Promise<AuthResponse> => {
@@ -24,5 +24,16 @@ export const authApi = {
 
   logout: async (): Promise<void> => {
     await apiClient.post('/auth/logout');
+  },
+
+  approveChildLogout: async (
+    childId: string,
+    approve = true
+  ): Promise<SignOutApprovalResponse> => {
+    const res = await apiClient.post<SignOutApprovalResponse>('/auth/child-logout/approve', {
+      childId,
+      approve,
+    });
+    return res.data;
   },
 };

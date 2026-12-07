@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { childrenApi } from '../api/childrenApi';
 import { pairingApi } from '../api/pairingApi';
 import { familyApi } from '../api/familyApi';
+import { authApi } from '../api/authApi';
+import { socketService } from '../services/socketService';
 import { ChildProfile, PairingCode, Tenant } from '../types';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
@@ -20,6 +22,7 @@ import {
   Smartphone,
   ShieldCheck,
   Clock,
+  LockOpen,
 } from 'lucide-react';
 
 export const FamilyManagementPage: React.FC = () => {
@@ -39,6 +42,15 @@ export const FamilyManagementPage: React.FC = () => {
   const [generatedPairingCode, setGeneratedPairingCode] = useState<PairingCode | null>(null);
   const [isGeneratingCode, setIsGeneratingCode] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
+
+  // Unlink / Sign-Out Approval Code Modal State
+  const [unlinkModal, setUnlinkModal] = useState<{
+    childName: string;
+    code: string;
+    expiresAt?: string;
+  } | null>(null);
+  const [isApprovingChildId, setIsApprovingChildId] = useState<string | null>(null);
+  const [copiedUnlink, setCopiedUnlink] = useState<boolean>(false);
 
   const loadFamilyData = async () => {
     setIsLoading(true);
@@ -62,6 +74,36 @@ export const FamilyManagementPage: React.FC = () => {
 
   useEffect(() => {
     loadFamilyData();
+  }, []);
+
+  // Live device battery & online status updates over Socket.IO
+  useEffect(() => {
+    const unsub = socketService.on('device:status', (payload: any) => {
+      if (!payload || !payload.childId) return;
+      setChildrenList((prev) =>
+        prev.map((c) => {
+          const cid = c.id || c._id;
+          if (cid !== payload.childId) return c;
+          const existingDevice =
+            c.device || (typeof c.deviceId === 'object' && c.deviceId ? c.deviceId : null);
+          if (!existingDevice) return c;
+          return {
+            ...c,
+            device: {
+              ...existingDevice,
+              batteryLevel:
+                typeof payload.batteryLevel === 'number'
+                  ? payload.batteryLevel
+                  : existingDevice.batteryLevel,
+              isOnline:
+                typeof payload.isOnline === 'boolean' ? payload.isOnline : existingDevice.isOnline,
+              lastSeen: payload.lastSeen || new Date().toISOString(),
+            },
+          };
+        })
+      );
+    });
+    return unsub;
   }, []);
 
   const handleCreateChild = async (e: React.FormEvent) => {
@@ -113,6 +155,36 @@ export const FamilyManagementPage: React.FC = () => {
       navigator.clipboard.writeText(generatedPairingCode.code);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const handleApproveSignOut = async (child: ChildProfile) => {
+    const childId = child.id || child._id;
+    setIsApprovingChildId(childId);
+    setCopiedUnlink(false);
+    try {
+      const res = await authApi.approveChildLogout(childId, true);
+      if (res.success && res.approvalCode) {
+        setUnlinkModal({
+          childName: child.name,
+          code: res.approvalCode,
+          expiresAt: res.expiresAt,
+        });
+      } else {
+        alert(res.message || 'Could not generate sign-out approval code.');
+      }
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Failed to approve child sign-out.');
+    } finally {
+      setIsApprovingChildId(null);
+    }
+  };
+
+  const handleCopyUnlinkCode = () => {
+    if (unlinkModal?.code) {
+      navigator.clipboard.writeText(unlinkModal.code);
+      setCopiedUnlink(true);
+      setTimeout(() => setCopiedUnlink(false), 2000);
     }
   };
 
@@ -217,7 +289,18 @@ export const FamilyManagementPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-3">
+                <div className="pt-2 flex items-center justify-end gap-2.5 flex-wrap">
+                  {isPaired && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      isLoading={isApprovingChildId === childId}
+                      icon={<LockOpen className="w-4 h-4" />}
+                      onClick={() => handleApproveSignOut(child)}
+                    >
+                      Approve Sign-Out
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -318,6 +401,52 @@ export const FamilyManagementPage: React.FC = () => {
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      {/* Sign-Out / Unlink Approval Code Modal */}
+      <Modal
+        isOpen={!!unlinkModal}
+        onClose={() => setUnlinkModal(null)}
+        title={`Sign-Out Approval Code: ${unlinkModal?.childName || ''}`}
+        maxWidth="md"
+      >
+        {unlinkModal && (
+          <div className="space-y-5 text-center">
+            <p className="text-xs text-slate-600">
+              Share or confirm this single-use 6-digit code to allow signing out of {unlinkModal.childName}&apos;s device (also pushed live via Socket.IO):
+            </p>
+            <div className="bg-teal-50 border-2 border-teal-500 rounded-2xl p-4 flex items-center justify-center gap-4">
+              <span className="font-mono text-3xl font-black text-teal-700 tracking-widest">
+                {unlinkModal.code}
+              </span>
+              <button
+                onClick={handleCopyUnlinkCode}
+                className="p-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl transition-colors cursor-pointer"
+                title="Copy Approval Code"
+              >
+                {copiedUnlink ? <Check className="w-5 h-5 text-emerald-300" /> : <Copy className="w-5 h-5" />}
+              </button>
+            </div>
+            {unlinkModal.expiresAt && (
+              <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500">
+                <Clock className="w-4 h-4 text-amber-500" />
+                <span>
+                  Expires at{' '}
+                  {new Date(unlinkModal.expiresAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}{' '}
+                  (10 mins TTL)
+                </span>
+              </div>
+            )}
+            <div className="pt-3 border-t border-slate-200">
+              <Button variant="outline" className="w-full" onClick={() => setUnlinkModal(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

@@ -192,8 +192,24 @@ export interface AppUsageItem {
   appName: string;
   packageName?: string;
   durationMinutes: number;
+  sessionCount?: number;
+  isBlocked?: boolean;
   category?: string;
   iconUrl?: string;
+}
+
+export interface BlockedAppEntry {
+  packageName: string;
+  appName: string;
+  blockedAt?: string;
+}
+
+export interface SignOutApprovalResponse {
+  success: boolean;
+  approved: boolean;
+  approvalCode?: string;
+  expiresAt?: string;
+  message?: string;
 }
 
 export interface AppUsageRecord {
@@ -211,12 +227,30 @@ export interface Alert {
   _id: string;
   tenantId: string;
   childId?: string;
-  type: 'sos' | 'geofence_exit' | 'geofence_enter' | 'low_battery' | 'offline' | 'screen_time';
-  severity: 'low' | 'medium' | 'high' | 'critical';
+  type:
+    | 'sos'
+    | 'geofence_exit'
+    | 'geofence_enter'
+    | 'geofence_exited'
+    | 'geofence_entered'
+    | 'low_battery'
+    | 'offline'
+    | 'device_offline'
+    | 'screen_time'
+    | 'screen_time_threshold'
+    | 'routine_reminder'
+    | 'routine_completed'
+    | 'app_blocked'
+    | 'signout_request'
+    | 'signout_denied'
+    | 'tamper_attempt'
+    | string;
+  severity: 'info' | 'low' | 'medium' | 'high' | 'critical';
   title: string;
   message: string;
   isRead: boolean;
   timestamp: string;
+  createdAt?: string;
   childName?: string;
 }
 

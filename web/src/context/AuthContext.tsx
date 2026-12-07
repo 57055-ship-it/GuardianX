@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Tenant } from '../types';
 import { authApi } from '../api/authApi';
+import { socketService } from '../services/socketService';
 
 interface AuthContextType {
   user: User | null;
@@ -51,7 +52,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (data.tenant) {
         localStorage.setItem('guardianx_tenant', JSON.stringify(data.tenant));
       }
+      socketService.connect(token);
     } catch {
+      socketService.disconnect();
       localStorage.removeItem('guardianx_access_token');
       localStorage.removeItem('guardianx_refresh_token');
       localStorage.removeItem('guardianx_user');
@@ -67,6 +70,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     checkSession();
 
     const handleUnauthorized = () => {
+      socketService.disconnect();
       setUser(null);
       setTenant(null);
     };
@@ -90,6 +94,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setUser(res.user);
       setTenant(res.tenant || null);
+      socketService.connect(res.tokens.accessToken);
     } finally {
       setIsLoading(false);
     }
@@ -110,6 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setUser(res.user);
       setTenant(res.tenant || null);
+      socketService.connect(res.tokens.accessToken);
     } finally {
       setIsLoading(false);
     }
@@ -121,6 +127,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // Ignore network errors on logout
     } finally {
+      socketService.disconnect();
       localStorage.removeItem('guardianx_access_token');
       localStorage.removeItem('guardianx_refresh_token');
       localStorage.removeItem('guardianx_user');
