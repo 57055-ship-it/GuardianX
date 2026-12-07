@@ -55,7 +55,8 @@ describe('Super Admin & SaaS Entitlement Integration Tests', () => {
 
   afterAll(async () => {
     try {
-      await User.deleteMany({ email: /@(guardianx|example)\.com$/ });
+      await User.deleteMany({ email: { $in: ['superadmin@guardianx.com', 'john.parent@example.com'] } });
+      await User.deleteMany({ email: /@(example|entitlement_test)\.com$/ });
     } catch (_) {}
     await mongoose.disconnect();
   });

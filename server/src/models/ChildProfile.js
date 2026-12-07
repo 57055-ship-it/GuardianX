@@ -51,7 +51,35 @@ const ChildProfileSchema = new mongoose.Schema(
           default: Date.now
         }
       }
-    ]
+    ],
+    signOutAuthorization: {
+      status: {
+        type: String,
+        enum: ['none', 'pending', 'approved'],
+        default: 'none'
+      },
+      approvalCode: {
+        type: String,
+        default: null
+      },
+      codeExpiresAt: {
+        type: Date,
+        default: null
+      },
+      requestedAt: {
+        type: Date,
+        default: null
+      },
+      approvedAt: {
+        type: Date,
+        default: null
+      },
+      approvedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
+      }
+    }
   },
   { timestamps: true }
 );

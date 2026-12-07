@@ -6,28 +6,29 @@ Developed as a Final Year Project (FYP) for BS Computer Science and an Innovativ
 
 ---
 
-## 🎯 Sprint 1 / First Presentation Scope (Core MVP Deliverables)
+## 🌟 Key Architectural Features
 
-For the **Initial Proposal & Sprint 1 Defense**, the MVP demonstrates the **foundational safety, pairing, and wellbeing baseline** to reflect authentic, disciplined development progress:
-
-1. **ONE Mobile Application**: Single Flutter mobile application catering to both **Parent** and **Child** roles dynamically through role-based authentication and navigation (`ParentShell` vs `ChildShell`).
-2. **Secure 6-Character Device Pairing**: Temporary 6-character single-use pairing codes with 15-minute expiration time for linking child devices.
-3. **Live Device Status & Telemetry**: Real-time battery indicator, online/offline status, platform details, and last seen timestamp.
-4. **Physical Safety & Real-Time Location**: Transparent GPS location updates complying with official OS permissions and Google Maps integration.
-5. **Emergency SOS Distress Engine**: One-tap distress signal with instant location capture and critical alerts dispatched to parents.
-6. **Digital Wellbeing & Screen Time**: Android `UsageStats` collection with zero spyware compliance (no keylogging, no password capture, no message interception, no covert recording).
-7. **Family Multi-Tenancy**: Secure `tenantId` data segregation preventing cross-family data leakage.
-
-*Note: Safe Zone Geofencing, Family Routines (Prayer & Hadith sessions), Advanced Multi-Week Analytics, and Super Admin SaaS monetization are scheduled for subsequent sprint milestones.*
+- **ONE Mobile Application**: Single Flutter mobile application (`com.mirza.guardianx`) catering to both **Parent** and **Child** roles dynamically through role-based authentication and navigation (`ParentShell` vs `ChildShell`).
+- **Parent Web Portal & Super Admin Control Plane**: Dedicated React + TypeScript web apps (`web/` and `admin/`) for family management, live tracking, tenant oversight, and audit logs.
+- **Multi-Tenant SaaS Architecture**: Independent family tenants (`tenantId`). Cross-tenant data leakage is strictly blocked at the backend service, Socket.IO room, and query layers.
+- **Real-Time Socket.IO Engine & FCM Fallback**: Live bidirectional streaming for GPS coordinates, SOS alerts, device battery/online status, and instant remote app blocking with Firebase Cloud Messaging push fallback.
+- **Native Android App Blocking & Authentic App Usage**: Foreground `AppBlockerService`, fullscreen `BlockedAppActivity` interception, reboot persistence (`BootReceiver`), dedicated Blocked Apps tabs, authentic native app icons, and exact package-to-name resolution.
+- **Privacy & Ethical Safeguards**: Standard OS UsageStats, overlay, and location permissions. Zero spyware (no keylogging, no password capture, no private message reading, no covert audio/video recording).
+- **Secure Device Pairing**: Temporary 6-character pairing codes with 15-minute expiration time for linking child devices.
+- **Safe Zone Geofencing & Emergency SOS Engine**: Configurable safe zones with automatic enter/exit alerts plus one-tap SOS distress signals with real-time location capture.
+- **Family Routines, Hadith Sessions & Salah Focus**: Prayer reminders, interactive Hadith sessions with Arabic text, English translation, and Urdu translation (`اردو ترجمہ`), plus Salah Focus with Dhikr & Quran mindful pauses.
+- **Reports & Explainable Safety Insights**: Daily/weekly reports and rule-based safety score (0–100) providing clear rationale for safety alerts and anomalies.
+- **Subscription-Ready SaaS Entitlements**: Configurable plans (`FREE`, `FAMILY`, `PREMIUM`) with server-side feature enforcement.
 
 ---
 
 ## 🛠️ Technology Stack
 
-- **Mobile**: Flutter (Dart 3.x), Material 3, Provider, Clean Architecture (`core`, `models`, `providers`, `repositories`, `features`).
-- **Backend**: Node.js, Express.js, JWT, bcryptjs, Helmet, CORS, Express Rate Limit, Express Validator.
+- **Mobile**: Flutter (Dart 3.x), Material 3, Provider, Socket.IO Client, Native Android Kotlin services (`AppBlockerService`, `BlockedAppActivity`, `BlockerManager`, `BootReceiver`).
+- **Web & Admin Portals**: React, TypeScript, Vite (`web/` and `admin/`).
+- **Backend**: Node.js, Express.js, Socket.IO, Firebase Admin (FCM), JWT, bcryptjs, Helmet, CORS, Express Rate Limit, Express Validator.
 - **Database**: MongoDB, Mongoose ODM.
-- **Testing**: Jest & Supertest (Backend API integration tests), Flutter Test framework.
+- **Testing**: Jest & Supertest (Backend API, Usage, Entitlements & Socket.IO suites), Flutter Test framework.
 
 ---
 

@@ -13,6 +13,7 @@ import '../../shared/widgets/status_badge.dart';
 import '../location/parent_location_screen.dart';
 import '../geofences/geofence_management_screen.dart';
 import '../screen_time/parent_screen_time_screen.dart';
+import '../routines/parent_routines_screen.dart';
 
 class ParentDashboardScreen extends StatefulWidget {
   const ParentDashboardScreen({super.key});
@@ -49,6 +50,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     final childProvider = Provider.of<ChildProvider>(context);
     final alertProvider = Provider.of<AlertProvider>(context);
     final usageProvider = Provider.of<UsageProvider>(context);
+    final reportProvider = Provider.of<ReportProvider>(context);
 
     final selectedChild = childProvider.selectedChild;
 
@@ -208,8 +210,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                             _buildMetricItem(
                               icon: Icons.shield_outlined,
                               color: AppColors.secondary,
-                              title: 'Status',
-                              value: selectedChild.isPaired ? 'Protected' : 'Pending',
+                              title: 'Safety Score',
+                              value: '${reportProvider.calculatedSafetyScore}/100',
                             ),
                           ],
                         ),
@@ -265,7 +267,7 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 GridView.count(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 3,
+                  crossAxisCount: 4,
                   crossAxisSpacing: 10,
                   mainAxisSpacing: 10,
                   children: [
@@ -301,6 +303,18 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => GeofenceManagementScreen(childId: selectedChild.id),
+                          ),
+                        );
+                      },
+                    ),
+                    _buildQuickActionButton(
+                      icon: Icons.mosque_outlined,
+                      label: 'Routines',
+                      color: Colors.amber[800]!,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ParentRoutinesScreen(childId: selectedChild.id),
                           ),
                         );
                       },

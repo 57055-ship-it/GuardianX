@@ -5,6 +5,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import 'dashboard/child_dashboard_screen.dart';
 import 'activity/child_activity_screen.dart';
+import 'routines/child_routines_screen.dart';
 import 'sos/child_sos_screen.dart';
 import 'settings/child_settings_screen.dart';
 
@@ -21,6 +22,7 @@ class _ChildShellState extends State<ChildShell> {
   final List<Widget> _screens = const [
     ChildDashboardScreen(),
     ChildActivityScreen(),
+    ChildRoutinesScreen(),
     ChildSOSScreen(),
     ChildSettingsScreen(),
   ];
@@ -63,6 +65,11 @@ class _ChildShellState extends State<ChildShell> {
             icon: Icon(Icons.show_chart_outlined),
             selectedIcon: Icon(Icons.show_chart, color: AppColors.secondary),
             label: 'My Activity',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.mosque_outlined),
+            selectedIcon: Icon(Icons.mosque, color: AppColors.secondary),
+            label: 'Routines',
           ),
           NavigationDestination(
             icon: Icon(Icons.sos_outlined, color: AppColors.critical),

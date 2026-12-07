@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../core/services/app_blocker_service.dart';
 import '../core/services/storage_service.dart';
 import '../core/services/biometric_service.dart';
 import '../core/services/socket_service.dart';
@@ -12,10 +14,15 @@ class AuthProvider with ChangeNotifier {
   final StorageService _storageService;
   final BiometricService _biometricService;
   final SocketService? _socketService;
+  final AppBlockerNativeService _blockerNativeService = AppBlockerNativeService();
 
   AuthStatus _status = AuthStatus.uninitialized;
   UserModel? _currentUser;
   String? _errorMessage;
+  String? _pendingApprovalCode;
+  String? _signOutApprovalMessage;
+  StreamSubscription<Map<String, dynamic>>? _signOutApprovedSub;
+  StreamSubscription<Map<String, dynamic>>? _signOutDeniedSub;
 
   AuthProvider(
     this._authRepository,
@@ -23,14 +30,45 @@ class AuthProvider with ChangeNotifier {
     this._biometricService, [
     this._socketService,
   ]) {
+    _listenToSignOutEvents();
     checkSession();
   }
 
   AuthStatus get status => _status;
   UserModel? get currentUser => _currentUser;
   String? get errorMessage => _errorMessage;
+  String? get pendingApprovalCode => _pendingApprovalCode;
+  String? get signOutApprovalMessage => _signOutApprovalMessage;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   BiometricService get biometricService => _biometricService;
+
+  void _listenToSignOutEvents() {
+    _signOutApprovedSub?.cancel();
+    _signOutDeniedSub?.cancel();
+
+    _signOutApprovedSub = _socketService?.onChildSignOutApproved.listen((data) {
+      if (!isChild) return;
+      _pendingApprovalCode = data['approvalCode']?.toString();
+      _signOutApprovalMessage =
+          data['message']?.toString() ?? 'Parent approved signing out.';
+      notifyListeners();
+    });
+
+    _signOutDeniedSub = _socketService?.onChildSignOutDenied.listen((data) {
+      if (!isChild) return;
+      _pendingApprovalCode = null;
+      _signOutApprovalMessage =
+          data['message']?.toString() ?? 'Parent denied your sign-out request.';
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _signOutApprovedSub?.cancel();
+    _signOutDeniedSub?.cancel();
+    super.dispose();
+  }
 
   String? get role => _currentUser?.role ?? _storageService.role;
   bool get isParent => role == 'parent';
@@ -55,6 +93,9 @@ class AuthProvider with ChangeNotifier {
           email: '',
         );
         _status = AuthStatus.authenticated;
+        if (_storageService.role == 'child') {
+          _blockerNativeService.setChildProtectionActive(true);
+        }
         notifyListeners();
       }
 
@@ -62,6 +103,10 @@ class AuthProvider with ChangeNotifier {
         final profile = await _authRepository.getProfile();
         _currentUser = profile;
         _status = AuthStatus.authenticated;
+        if (profile.role == 'child') {
+          _blockerNativeService.setChildProtectionActive(true);
+          flushPendingTamperEvents();
+        }
         notifyListeners();
       } catch (e) {
         // Only invalidate on explicit 401 unauthorized, not network/timeout errors
@@ -248,17 +293,128 @@ class AuthProvider with ChangeNotifier {
     );
 
     _socketService?.connect(accessToken);
+    await _blockerNativeService.setChildProtectionActive(true);
 
     _status = AuthStatus.authenticated;
     notifyListeners();
   }
 
-  Future<void> logout() async {
+  /// Child devices cannot sign out without explicit parent authorization.
+  Future<bool> logout({bool parentAuthorized = false}) async {
+    if (isChild && !parentAuthorized) {
+      _errorMessage = 'Parent permission is required to sign out of a child device.';
+      notifyListeners();
+      return false;
+    }
+
+    if (isChild) {
+      await _blockerNativeService.stopBlockerService();
+    }
+    _pendingApprovalCode = null;
+    _signOutApprovalMessage = null;
     _socketService?.disconnect();
     await _storageService.clearAuthData();
     _currentUser = null;
     _status = AuthStatus.unauthenticated;
     notifyListeners();
+    return true;
+  }
+
+  /// Send a real-time sign-out approval request to the parent
+  Future<bool> requestChildLogoutApproval() async {
+    _errorMessage = null;
+    try {
+      final res = await _authRepository.requestChildLogout();
+      if (res['success'] == true) {
+        _signOutApprovalMessage =
+            res['message']?.toString() ?? 'Request sent to your parent for approval.';
+        notifyListeners();
+        return true;
+      }
+      _errorMessage = res['message']?.toString() ?? 'Failed to request parent approval.';
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Verify parent password OR parent approval code on backend before signing out a child device
+  Future<bool> authorizeChildLogout({
+    String? parentPassword,
+    String? approvalCode,
+  }) async {
+    _errorMessage = null;
+    try {
+      final res = await _authRepository.authorizeChildLogout(
+        parentPassword: parentPassword,
+        approvalCode: approvalCode,
+      );
+      if (res['success'] == true && res['authorized'] == true) {
+        return await logout(parentAuthorized: true);
+      }
+      _errorMessage = res['message']?.toString() ?? 'Parent authorization failed.';
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Parent approves or denies a child sign-out request and receives a 6-digit approval code
+  Future<Map<String, dynamic>?> approveChildLogout(
+    String childId, {
+    bool approve = true,
+  }) async {
+    _errorMessage = null;
+    try {
+      final res = await _authRepository.approveChildLogout(childId, approve: approve);
+      return res;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Verify parent password on child device to temporarily unlock Android Settings (5 min)
+  Future<bool> verifyParentForMaintenance(String parentPassword) async {
+    _errorMessage = null;
+    try {
+      final res = await _authRepository.verifyParentPassword(parentPassword);
+      if (res['success'] == true && res['verified'] == true) {
+        final duration = (res['maintenanceDurationSeconds'] as num?)?.toInt() ?? 300;
+        await _blockerNativeService.setMaintenanceUnlock(duration);
+        return true;
+      }
+      _errorMessage = res['message']?.toString() ?? 'Invalid parent password.';
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Flush queued native anti-tamper / force-stop attempt events to backend alerts
+  Future<void> flushPendingTamperEvents() async {
+    if (!isChild || !AppBlockerNativeService.isPlatformSupported) return;
+    try {
+      final events = await _blockerNativeService.consumePendingTamperEvents();
+      for (final evt in events) {
+        await _authRepository.reportTamperAttempt(
+          reason: evt['reason']?.toString() ?? 'Attempted to modify GuardianX protection',
+          targetPackage: evt['targetPackage']?.toString(),
+        );
+      }
+    } catch (e) {
+      debugPrint('[AuthProvider] Tamper event upload skipped: $e');
+    }
   }
 }
 

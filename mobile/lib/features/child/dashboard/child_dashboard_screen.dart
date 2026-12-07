@@ -14,10 +14,13 @@ import '../../../core/utils/app_name_resolver.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/location_provider.dart';
+import '../../../providers/routine_provider.dart';
 import '../../../providers/usage_provider.dart';
+import '../../shared/app_blocker/app_blocker_screen.dart';
 import '../../shared/widgets/app_icon_widget.dart';
 import '../../shared/widgets/status_badge.dart';
 import '../activity/child_activity_screen.dart';
+import '../routines/hadith_session_modal.dart';
 import '../sos/child_sos_screen.dart';
 
 class ChildDashboardScreen extends StatefulWidget {
@@ -51,8 +54,11 @@ class _ChildDashboardScreenState extends State<ChildDashboardScreen> with Widget
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Re-check permissions and sync immediately when child returns from Android Settings
+      // Re-check permissions, sync usage, and flush any native tamper alerts
       _syncChildUsage();
+      if (mounted) {
+        Provider.of<AuthProvider>(context, listen: false).flushPendingTamperEvents();
+      }
     }
   }
 
@@ -112,6 +118,10 @@ class _ChildDashboardScreenState extends State<ChildDashboardScreen> with Widget
     final authProv = Provider.of<AuthProvider>(context, listen: false);
     final childId = authProv.childId ?? authProv.currentUser?.id;
     final usageProv = Provider.of<UsageProvider>(context, listen: false);
+    final routineProv = Provider.of<RoutineProvider>(context, listen: false);
+
+    routineProv.fetchRoutines(childId: childId);
+    routineProv.fetchTodayHadith();
 
     final hasPerm = await usageProv.checkPermission();
     if (hasPerm && UsageStatsService.isPlatformSupported) {
@@ -122,6 +132,7 @@ class _ChildDashboardScreenState extends State<ChildDashboardScreen> with Widget
     if (childId != null) {
       await usageProv.fetchBlockedApps(childId);
     }
+    await authProv.flushPendingTamperEvents();
     _fetchRealBatteryStatus();
   }
 
@@ -146,6 +157,7 @@ class _ChildDashboardScreenState extends State<ChildDashboardScreen> with Widget
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
+    final routineProvider = Provider.of<RoutineProvider>(context);
     final usageProvider = Provider.of<UsageProvider>(context);
     final locationProvider = Provider.of<LocationProvider>(context);
 
@@ -478,6 +490,55 @@ class _ChildDashboardScreenState extends State<ChildDashboardScreen> with Widget
               ),
               const SizedBox(height: 16),
 
+              // SALAH FOCUS & MINDFUL PAUSE CARD
+              Card(
+                color: const Color(0xFF1E2836),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                child: InkWell(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const AppBlockerScreen()),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: const Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: AppColors.primary,
+                          child: Icon(Icons.mosque, color: Colors.white, size: 22),
+                        ),
+                        SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Salah Focus & Mindful Pause',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Prayer-time focus rules with Dhikr & Quran pauses',
+                                style: TextStyle(fontSize: 12, color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, color: Colors.white70),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
               // Digital Wellbeing & Battery Status Card
               Row(
                 children: [
@@ -768,6 +829,84 @@ class _ChildDashboardScreenState extends State<ChildDashboardScreen> with Widget
                 ),
                 const SizedBox(height: 16),
               ],
+
+              // Today's Family Routines
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Flexible(
+                    child: Text(
+                      "Today's Family Routines",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  if (routineProvider.todayHadith != null)
+                    TextButton.icon(
+                      onPressed: () {
+                        showModalBottomSheet(
+                          context: context,
+                          isScrollControlled: true,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                          ),
+                          builder: (_) => HadithSessionModal(
+                            hadith: routineProvider.todayHadith!,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.play_circle_fill, color: AppColors.secondary, size: 18),
+                      label: const Text('Start Hadith', style: TextStyle(color: AppColors.secondary, fontSize: 12)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (routineProvider.routines.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: Text('No active family routines scheduled for today.'),
+                  ),
+                )
+              else
+                ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: routineProvider.routines.length,
+                  itemBuilder: (context, index) {
+                    final routine = routineProvider.routines[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: Icon(
+                          routine.type == 'prayer_reminder'
+                              ? Icons.mosque
+                              : Icons.menu_book,
+                          color: AppColors.secondary,
+                        ),
+                        title: Text(routine.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('Time: ${routine.scheduledTime}'),
+                        trailing: routine.isCompletedToday
+                            ? const StatusBadge(label: 'Completed', isSuccess: true)
+                            : ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.secondary,
+                                  minimumSize: const Size(70, 34),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                ),
+                                onPressed: () {
+                                  routineProvider.completeRoutine(
+                                    routine.id,
+                                    childId: authProvider.childId ?? authProvider.currentUser?.id,
+                                  );
+                                },
+                                child: const Text('Check In', style: TextStyle(fontSize: 11)),
+                              ),
+                      ),
+                    );
+                  },
+                ),
             ],
           ),
         ),

@@ -32,6 +32,7 @@ import 'providers/alert_provider.dart';
 import 'providers/sos_provider.dart';
 import 'providers/routine_provider.dart';
 import 'providers/report_provider.dart';
+import 'providers/app_blocker_provider.dart';
 
 // Entry Screen
 import 'features/auth/screens/splash_screen.dart';
@@ -79,6 +80,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => SOSProvider(sosRepository, socketService)),
         ChangeNotifierProvider(create: (_) => RoutineProvider(routineRepository)),
         ChangeNotifierProvider(create: (_) => ReportProvider(reportRepository)),
+        ChangeNotifierProvider(create: (_) => AppBlockerProvider()),
       ],
       child: const GuardianXApp(),
     ),

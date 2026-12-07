@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_admin_label">GuardianX Child Protection Admin</string>
+    <string name="device_admin_description">Prevents unauthorized uninstallation or tampering with GuardianX parental controls without parent authorization.</string>
+    <string name="accessibility_service_label">GuardianX App &amp; Force-Stop Guard</string>
+    <string name="accessibility_service_description">Protects GuardianX parental controls by preventing unauthorized force-stopping, uninstallation, or permission revocation in System Settings and enforcing parent-blocked apps immediately. Never reads private messages or passwords.</string>
+</resources>

@@ -36,6 +36,9 @@
     <!-- 10. Query all packages to resolve exact application labels and extract native icons -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- 11. Request Battery Optimization Exemption so OS does not kill the protection service -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Queries for explicit system settings navigation -->
     <queries>
         <intent>
@@ -109,6 +112,40 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+
+        <!-- Watchdog Receiver to restart protection service if swiped from recents -->
+        <receiver
+            android:name=".ServiceRestartReceiver"
+            android:exported="false" />
+
+        <!-- Device Administrator Receiver (prevents unauthorized uninstallation) -->
+        <receiver
+            android:name=".GuardianDeviceAdminReceiver"
+            android:description="@string/device_admin_description"
+            android:exported="true"
+            android:label="@string/device_admin_label"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin_policies" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Anti-Force-Stop & Instant App Blocker Accessibility Service -->
+        <service
+            android:name=".GuardianProtectionAccessibilityService"
+            android:exported="false"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -26,6 +26,8 @@ class SocketService {
   final _alertUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
   final _deviceStatusController = StreamController<Map<String, dynamic>>.broadcast();
   final _blockedAppsUpdatedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _childSignOutApprovedController = StreamController<Map<String, dynamic>>.broadcast();
+  final _childSignOutDeniedController = StreamController<Map<String, dynamic>>.broadcast();
   final _sessionReadyController = StreamController<Map<String, dynamic>>.broadcast();
 
   // Public Getters
@@ -45,6 +47,8 @@ class SocketService {
   Stream<Map<String, dynamic>> get onAlertUpdated => _alertUpdatedController.stream;
   Stream<Map<String, dynamic>> get onDeviceStatus => _deviceStatusController.stream;
   Stream<Map<String, dynamic>> get onBlockedAppsUpdated => _blockedAppsUpdatedController.stream;
+  Stream<Map<String, dynamic>> get onChildSignOutApproved => _childSignOutApprovedController.stream;
+  Stream<Map<String, dynamic>> get onChildSignOutDenied => _childSignOutDeniedController.stream;
   Stream<Map<String, dynamic>> get onSessionReady => _sessionReadyController.stream;
 
   /// Connect to the Socket.IO server with JWT authentication
@@ -195,6 +199,19 @@ class SocketService {
         }
       });
 
+      // Child Sign-Out Parent Authorization Real-Time Sync
+      _socket!.on('child:signout-approved', (data) {
+        if (data is Map) {
+          _childSignOutApprovedController.add(Map<String, dynamic>.from(data));
+        }
+      });
+
+      _socket!.on('child:signout-denied', (data) {
+        if (data is Map) {
+          _childSignOutDeniedController.add(Map<String, dynamic>.from(data));
+        }
+      });
+
       _socket!.connect();
     } catch (e) {
       debugPrint('[SocketService] Error initializing socket: $e');
@@ -341,6 +358,8 @@ class SocketService {
     _alertUpdatedController.close();
     _deviceStatusController.close();
     _blockedAppsUpdatedController.close();
+    _childSignOutApprovedController.close();
+    _childSignOutDeniedController.close();
     _sessionReadyController.close();
   }
 }

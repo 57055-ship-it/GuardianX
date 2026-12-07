@@ -25,7 +25,10 @@ const AlertSchema = new mongoose.Schema(
         'screen_time_threshold',
         'routine_reminder',
         'routine_completed',
-        'app_blocked'
+        'app_blocked',
+        'signout_request',
+        'signout_denied',
+        'tamper_attempt'
       ],
       required: true
     },

@@ -1,5 +1,6 @@
 package com.mirza.guardianx
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 
 class AppBlockerService : Service() {
@@ -54,8 +56,24 @@ class AppBlockerService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        Log.w(TAG, "App task swiped from recents. Scheduling protection watchdog restart...")
+        if (BlockerManager.isChildProtectionActive(applicationContext) ||
+            BlockerManager.getBlockedPackages(applicationContext).isNotEmpty()
+        ) {
+            scheduleServiceRestart(applicationContext)
+        }
+    }
+
     override fun onDestroy() {
         stopMonitoring()
+        if (BlockerManager.isChildProtectionActive(applicationContext) ||
+            BlockerManager.getBlockedPackages(applicationContext).isNotEmpty()
+        ) {
+            Log.w(TAG, "AppBlockerService destroyed while protection is active. Scheduling restart...")
+            scheduleServiceRestart(applicationContext)
+        }
         super.onDestroy()
         Log.d(TAG, "AppBlockerService destroyed.")
     }
@@ -166,6 +184,26 @@ class AppBlockerService : Service() {
                 context.stopService(intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to stop AppBlockerService: ${e.message}")
+            }
+        }
+
+        fun scheduleServiceRestart(context: Context) {
+            try {
+                val restartIntent = Intent(context, ServiceRestartReceiver::class.java)
+                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    PendingIntent.FLAG_ONE_SHOT
+                }
+                val pendingIntent = PendingIntent.getBroadcast(context, 4002, restartIntent, flags)
+                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                alarmManager?.set(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    SystemClock.elapsedRealtime() + 1000L,
+                    pendingIntent
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to schedule service restart: ${e.message}")
             }
         }
     }

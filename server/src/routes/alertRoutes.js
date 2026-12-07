@@ -7,6 +7,7 @@ router.use(authMiddleware);
 
 router.get('/', alertController.getAlerts);
 router.post('/', alertController.createAlert);
+router.post('/tamper', alertController.reportTamperAttempt);
 router.put('/:id/read', alertController.markAsRead);
 
 module.exports = router;

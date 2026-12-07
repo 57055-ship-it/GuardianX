@@ -30,6 +30,10 @@ class ApiConstants {
   static const String register = '/auth/register';
   static const String refresh = '/auth/refresh';
   static const String me = '/auth/me';
+  static const String childLogoutRequest = '/auth/child-logout/request';
+  static const String childLogoutApprove = '/auth/child-logout/approve';
+  static const String childLogoutAuthorize = '/auth/child-logout/authorize';
+  static const String parentVerify = '/auth/parent-verify';
 
   // Family & Children
   static const String familyMe = '/families/me';
@@ -56,6 +60,7 @@ class ApiConstants {
   // SOS & Alerts
   static const String sos = '/sos';
   static const String alerts = '/alerts';
+  static const String tamperAlert = '/alerts/tamper';
 
   // Routines & Reports
   static const String routines = '/routines';

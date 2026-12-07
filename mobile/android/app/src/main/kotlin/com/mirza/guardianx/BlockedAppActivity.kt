@@ -31,6 +31,8 @@ class BlockedAppActivity : Activity() {
 
         val packageName = intent.getStringExtra("package_name") ?: "Application"
         val appName = intent.getStringExtra("app_name") ?: packageName
+        val isTamperLock = intent.getBooleanExtra("is_tamper_lock", false)
+        val tamperReason = intent.getStringExtra("tamper_reason")
 
         val rootScrollView = ScrollView(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -77,7 +79,7 @@ class BlockedAppActivity : Activity() {
 
         // 2. Main Title
         val titleView = TextView(this).apply {
-            text = "ACCESS RESTRICTED"
+            text = if (isTamperLock) "PROTECTION LOCK ACTIVE" else "ACCESS RESTRICTED"
             setTextColor(Color.parseColor("#EF4444"))
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
@@ -94,7 +96,7 @@ class BlockedAppActivity : Activity() {
 
         // 3. Blocked App Subtitle
         val appNameView = TextView(this).apply {
-            text = "$appName is Blocked"
+            text = if (isTamperLock) "Parent Authorization Required" else "$appName is Blocked"
             setTextColor(Color.WHITE)
             textSize = 24f
             typeface = Typeface.DEFAULT_BOLD
@@ -127,7 +129,11 @@ class BlockedAppActivity : Activity() {
         }
 
         val explanationView = TextView(this).apply {
-            text = "Your parent has temporarily restricted access to this app on GuardianX to help you maintain healthy digital habits, balance your screen time, and stay focused on your daily routines and prayer."
+            text = if (isTamperLock) {
+                "GuardianX protection cannot be force-stopped, uninstalled, or modified without your parent's permission. Your parent has been notified.\n\nTo make changes, a parent must unlock Parent Maintenance Mode inside GuardianX Settings."
+            } else {
+                "Your parent has temporarily restricted access to this app on GuardianX to help you maintain healthy digital habits, balance your screen time, and stay focused on your daily routines and prayer."
+            }
             setTextColor(Color.parseColor("#CBD5E1")) // Slate 300
             textSize = 14f
             gravity = Gravity.CENTER

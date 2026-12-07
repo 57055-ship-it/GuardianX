@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/child_provider.dart';
 import '../../shared/widgets/empty_state_view.dart';
 import '../../shared/widgets/status_badge.dart';
@@ -97,9 +98,71 @@ class ChildrenListScreen extends StatelessWidget {
                               ),
                             ],
                             const SizedBox(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.end,
                               children: [
+                                if (child.isPaired)
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.critical,
+                                      side: const BorderSide(color: AppColors.critical),
+                                    ),
+                                    onPressed: () async {
+                                      final authProv = Provider.of<AuthProvider>(context, listen: false);
+                                      final res = await authProv.approveChildLogout(child.id, approve: true);
+                                      if (!context.mounted) return;
+                                      if (res != null && res['success'] == true) {
+                                        final code = res['approvalCode']?.toString() ?? '';
+                                        showDialog(
+                                          context: context,
+                                          builder: (ctx) => AlertDialog(
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(16),
+                                            ),
+                                            title: Text('Unlink Code for ${child.name}'),
+                                            content: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Text(
+                                                  'Share or confirm this one-time 6-digit code to allow signing out of the child device (valid 10 minutes):',
+                                                  style: TextStyle(fontSize: 13),
+                                                ),
+                                                const SizedBox(height: 14),
+                                                Text(
+                                                  code,
+                                                  style: const TextStyle(
+                                                    fontSize: 28,
+                                                    fontWeight: FontWeight.bold,
+                                                    letterSpacing: 6,
+                                                    color: AppColors.primary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            actions: [
+                                              ElevatedButton(
+                                                onPressed: () => Navigator.pop(ctx),
+                                                child: const Text('Done'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      } else {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              authProv.errorMessage ?? 'Could not generate unlink code.',
+                                            ),
+                                            backgroundColor: AppColors.critical,
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    icon: const Icon(Icons.lock_open, size: 17),
+                                    label: const Text('Approve Sign-Out'),
+                                  ),
                                 OutlinedButton.icon(
                                   onPressed: () {
                                     showModalBottomSheet(

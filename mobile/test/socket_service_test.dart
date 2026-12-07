@@ -85,6 +85,8 @@ void main() {
       expect(service.onGeofenceAlert.isBroadcast, isTrue);
       expect(service.onDeviceStatus.isBroadcast, isTrue);
       expect(service.onBlockedAppsUpdated.isBroadcast, isTrue);
+      expect(service.onChildSignOutApproved.isBroadcast, isTrue);
+      expect(service.onChildSignOutDenied.isBroadcast, isTrue);
 
       await sub.cancel();
     });
