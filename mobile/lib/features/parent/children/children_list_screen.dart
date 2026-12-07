@@ -167,6 +167,7 @@ class ChildrenListScreen extends StatelessWidget {
                                   onPressed: () {
                                     showModalBottomSheet(
                                       context: context,
+                                      isScrollControlled: true,
                                       shape: const RoundedRectangleBorder(
                                         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                                       ),
@@ -177,7 +178,7 @@ class ChildrenListScreen extends StatelessWidget {
                                     );
                                   },
                                   icon: const Icon(Icons.qr_code, size: 18),
-                                  label: const Text('Generate Pairing Code'),
+                                  label: const Text('Pair / Show QR Code'),
                                 ),
                               ],
                             ),

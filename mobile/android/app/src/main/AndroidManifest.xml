@@ -39,6 +39,10 @@
     <!-- 11. Request Battery Optimization Exemption so OS does not kill the protection service -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- 12. Camera Permission ONLY for interactive QR code scanning during device pairing -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <!-- Queries for explicit system settings navigation -->
     <queries>
         <intent>

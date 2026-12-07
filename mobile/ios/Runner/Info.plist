@@ -80,6 +80,8 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>GuardianX uses Face ID and Touch ID to securely authenticate Parent logins.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>GuardianX uses the camera only when you scan a parent's QR code to pair a child device.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>https</string>
