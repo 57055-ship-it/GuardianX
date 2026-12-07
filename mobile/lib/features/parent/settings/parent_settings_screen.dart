@@ -328,11 +328,56 @@ class _ParentSettingsScreenState extends State<ParentSettingsScreen> {
                   onChanged: _toggleBiometrics,
                 ),
                 const Divider(height: 1),
-                SwitchListTile(
-                  title: const Text('Dark Theme'),
-                  secondary: const Icon(Icons.dark_mode_outlined),
-                  value: themeProvider.isDarkMode,
-                  onChanged: (val) => themeProvider.toggleTheme(val),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.brightness_6_outlined, size: 22),
+                          SizedBox(width: 14),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('App Theme', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                              Text(
+                                'Defaults to your device light/dark theme',
+                                style: TextStyle(fontSize: 12, color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ThemeMode>(
+                          segments: const [
+                            ButtonSegment<ThemeMode>(
+                              value: ThemeMode.system,
+                              label: Text('System'),
+                              icon: Icon(Icons.phone_android, size: 16),
+                            ),
+                            ButtonSegment<ThemeMode>(
+                              value: ThemeMode.light,
+                              label: Text('Light'),
+                              icon: Icon(Icons.light_mode_outlined, size: 16),
+                            ),
+                            ButtonSegment<ThemeMode>(
+                              value: ThemeMode.dark,
+                              label: Text('Dark'),
+                              icon: Icon(Icons.dark_mode_outlined, size: 16),
+                            ),
+                          ],
+                          selected: {themeProvider.themeMode},
+                          onSelectionChanged: (selection) {
+                            themeProvider.setThemeMode(selection.first);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const Divider(height: 1),
                 const ListTile(
